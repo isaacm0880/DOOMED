@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 from PIL import Image,ImageDraw,ImageFont,ImageColor
 ROOT=Path(__file__).resolve().parent
+APP_VERSION="2026-12-17.clock-sync.1"
 JOBS={}
 
 def settings(c):
@@ -80,8 +81,10 @@ def render(job,c):
   decoder=subprocess.Popen(['ffmpeg','-v','error','-stream_loop','-1','-i',str(ROOT/'assets'/(c['scene']+'.mp4')),'-vf',f'scale={w}:{w},fps={c["fps"]}','-frames:v',str(n),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
   cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{w}','-r',str(c['fps']),'-i','-']
   if c['audio']:
-   source=ROOT/'assets'/(c['scene']+'.m4a')
-   cmd+=['-stream_loop','-1','-i',str(source),'-map','0:v:0','-map','1:a:0','-af',f'volume={c["volume"]}','-c:a','aac','-b:a','192k']
+   source=ROOT/'assets'/'tick.wav'
+   # Tick impact matches the middle of the roll, or the instant digit change.
+   delay=1000 if c.get('rolling',True) else 880
+   cmd+=['-stream_loop','-1','-i',str(source),'-map','0:v:0','-map','1:a:0','-af',f'volume={c["volume"]},adelay={delay}:all=1','-c:a','aac','-b:a','192k']
   else:cmd+=['-an']
   cmd+=['-t',str(n/c['fps']),'-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',str(out)]
   p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
@@ -104,8 +107,13 @@ class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*a,**kw):super().__init__(*a,directory=str(ROOT),**kw)
  def reply(self,obj,status=200):
   b=json.dumps(obj).encode();self.send_response(status);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(b)
+ def end_headers(self):
+  if self.path=='/' or self.path.startswith(('/web/','/api/')):
+   self.send_header('Cache-Control','no-store')
+  super().end_headers()
  def do_GET(self):
   u=urlparse(self.path)
+  if u.path=='/api/version':return self.reply({'version':APP_VERSION})
   if u.path=='/':self.path='/web/index.html'
   if u.path=='/api/job':return self.reply(JOBS.get(parse_qs(u.query).get('id',[''])[0],{'state':'missing'}))
   return super().do_GET()
@@ -129,5 +137,9 @@ if __name__=='__main__':
  import argparse,shutil
  ap=argparse.ArgumentParser();ap.add_argument('--port',type=int,default=8765);args=ap.parse_args()
  if not shutil.which('ffmpeg'):raise SystemExit('Install FFmpeg first.')
- print(f'Open http://127.0.0.1:{args.port}',flush=True)
- ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
+ try:server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler)
+ except OSError as error:
+  if error.errno==98:raise SystemExit(f'Port {args.port} is already in use. Stop the previous server, or choose another port with --port.')
+  raise
+ print(f'Open http://127.0.0.1:{args.port} ({APP_VERSION})',flush=True)
+ server.serve_forever()
