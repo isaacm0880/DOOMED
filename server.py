@@ -15,6 +15,10 @@ def settings(c):
  if len(c['labels'])!=5:raise ValueError('Five labels required')
  c['values']=[max(0,min(999,int(x))) for x in c.get('values',[4,3,15,0,5])]
  if len(c['values'])!=5:raise ValueError('Five timer values required')
+ c['enabled']=c.get('enabled',[True]*5)
+ if not isinstance(c['enabled'],list) or len(c['enabled'])!=5 or any(type(x) is not bool for x in c['enabled']):raise ValueError('Five column toggles required')
+ c['audio']=bool(c.get('audio',True))
+ c['volume']=max(0,min(1,float(c.get('volume',.7))))
  c['duration']=max(1,min(300,float(c.get('duration',10))))
  c['size']=int(c.get('size',1080))
  if c['size'] not in (720,1080,2160):raise ValueError('Invalid resolution')
@@ -30,10 +34,12 @@ def settings(c):
   m,d,h,mi,s=c['values'];c['total']=(((m*30+d)*24+h)*60+mi)*60+s
  return c
 
-def values(total):
+def values(total,enabled=None):
  total=max(0,int(total)); vals=[]
- for unit in (2592000,86400,3600,60,1):
-  v,total=divmod(total,unit);vals.append(f'{v:02}')
+ for unit,visible in zip((2592000,86400,3600,60,1),enabled if enabled is not None else [True]*5):
+  if visible:
+   v,total=divmod(total,unit);vals.append(f'{v:02}')
+  else:vals.append('')
  return vals
 
 def overlay(bg,c,t):
@@ -44,10 +50,17 @@ def overlay(bg,c,t):
  titlefont=font(42,True)
  while draw.textlength(c['title'],font=titlefont)>w*.9 and titlefont.size>10:titlefont=ImageFont.truetype(str(ROOT/'assets/bold.ttf'),titlefont.size-1)
  centered(c['title'],w/2,y-20*s,titlefont)
- nums=values(c['total']-math.floor(t));prev=values(c['total']-max(0,math.floor(t)-1))
+ nums=values(c['total']-math.floor(t),c['enabled']);prev=values(c['total']-max(0,math.floor(t)-1),c['enabled'])
+ active=[i for i in range(5) if c['enabled'][i]]
+ if not active:return bg
+ # Keep columns centered; allow large accumulated values to fit each cell.
+ s=min(s,w*.9/(len(active)*176))
  f=font(76); numy=int(y+46*s); height=int(84*s)
- for i,txt in enumerate(nums):
-  x=w/2+(i-2)*176*s
+ while max(draw.textlength(txt,font=f) for i in active for txt in (nums[i],prev[i]))>150*s and f.size>8:
+  f=ImageFont.truetype(str(ROOT/'assets/regular.ttf'),f.size-1)
+ for col,i in enumerate(active):
+  txt=nums[i]
+  x=w/2+(col-(len(active)-1)/2)*176*s
   if c.get('rolling',True) and t>=1 and t%1<.24 and prev[i]!=txt:
    p=(t%1)/.24;p=p*p*(3-2*p)
    layer=Image.new('RGBA',(int(175*s),height));ld=ImageDraw.Draw(layer)
@@ -56,7 +69,7 @@ def overlay(bg,c,t):
    bg.paste(layer,(int(x-layer.width/2),numy),layer)
   else:centered(txt,x,numy,f)
   centered(c['labels'][i],x,y+137*s,font(15,True))
-  if i<4:centered(':',x+88*s,numy,f)
+  if col<len(active)-1:centered(':',x+88*s,numy,f)
  return bg
 
 def render(job,c):
@@ -65,7 +78,13 @@ def render(job,c):
   out=ROOT/'exports'/f'{job}.mp4';out.parent.mkdir(exist_ok=True)
   n=int(c['duration']*c['fps']);w=c['size']
   decoder=subprocess.Popen(['ffmpeg','-v','error','-stream_loop','-1','-i',str(ROOT/'assets'/(c['scene']+'.mp4')),'-vf',f'scale={w}:{w},fps={c["fps"]}','-frames:v',str(n),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
-  p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{w}','-r',str(c['fps']),'-i','-','-an','-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',str(out)],stdin=subprocess.PIPE)
+  cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{w}','-r',str(c['fps']),'-i','-']
+  if c['audio']:
+   source=ROOT/'assets'/(c['scene']+'.m4a')
+   cmd+=['-stream_loop','-1','-i',str(source),'-map','0:v:0','-map','1:a:0','-af',f'volume={c["volume"]}','-c:a','aac','-b:a','192k']
+  else:cmd+=['-an']
+  cmd+=['-t',str(n/c['fps']),'-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',str(out)]
+  p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
   for i in range(n):
    if JOBS[job].get('cancel'):raise ValueError('Export cancelled')
    raw=decoder.stdout.read(w*w*3)

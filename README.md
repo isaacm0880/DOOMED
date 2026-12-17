@@ -26,6 +26,8 @@ On Ubuntu/Debian, install `python3 python3-venv ffmpeg` first. Other operating s
 
 - Choose the window or Doom silhouette scene.
 - Change the headline, five unit labels, text colour, size and vertical position.
+- Toggle months, days, hours, minutes and seconds independently. Remaining columns are centred, with no dangling separators. Hidden larger units accumulate into the next visible unit (hiding months and days shows total hours). Hide every column for a headline-only video.
+- Include the original clock audio in the preview and export, with a volume slider or mute toggle. Audio defaults to on; old presets still load.
 - Set a starting countdown or choose a local target date.
 - Enable or disable rolling transitions.
 - Play or scrub the preview; select 1–300 seconds, 24/30/60 fps and 720/1080/2160 square output.
@@ -38,7 +40,7 @@ Months are fixed 30-day units, including target-date formatting. Target dates ar
 
 The source clips contain baked-in white lettering. Included clean plates use a white-text mask and classical inpainting, applied to each video frame. This approximates obscured pixels; it cannot recover the original hidden detail. Some smearing or variation remains, especially on the stained glass and at scene-loop boundaries. New text in the original position covers much of this area. The source clips are retained in `originals/`; masks and a rebuilding tool are included for further refinement. This is an initial reconstruction, not a flawless clean master.
 
-Backgrounds are processed at 1080×1080 / 24 fps. 2160p output upscales them; higher frame rates duplicate source frames. The custom typography approximates the reference with bundled DejaVu Sans. Output is currently silent; source audio is preserved in the originals but is not included in exports.
+Backgrounds are processed at 1080×1080 / 24 fps. 2160p output upscales them; higher frame rates duplicate source frames. The custom typography approximates the reference with bundled DejaVu Sans. Original source audio is included by default, using browser-compatible AAC tracks extracted from your clips. Disable Original clock audio for silent output. Source audio loops with the matching scene; any other sounds already mixed into that track are retained.
 
 ## Development
 
@@ -51,6 +53,6 @@ The preview uses Canvas font metrics and the encoder uses Pillow, so small basel
 
 ## Validation
 
-Python syntax, browser JavaScript syntax and an end-to-end HTTP export were checked. The exported file was successfully encoded. Automated interactive browser testing could not run in the build environment because its Chromium binary was missing and browser downloads were blocked; please check the preview and preset controls on your machine.
+Python syntax, browser JavaScript syntax and an end-to-end HTTP export were checked. Exports with AAC audio were checked for both scenes, including durations longer than their source loops, plus a silent export. Hidden-unit arithmetic and preview layout were also checked. Automated interactive browser testing could not run in the build environment because its Chromium binary was missing and browser downloads were blocked; please check the preview and preset controls on your machine.
 
 Scene footage remains the property of its original rights holders. Bundled DejaVu font license is included separately.
