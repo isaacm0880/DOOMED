@@ -9,7 +9,9 @@ threading.Thread(target=http.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{http.server_port}'
 try:
  with urllib.request.urlopen(url+'/api/version') as response:
-  assert json.load(response)['version']==server.APP_VERSION
+  info=json.load(response)
+  assert info['version']==server.APP_VERSION
+  assert info['capabilities']['alternatingClock']
   assert response.headers['Cache-Control']=='no-store'
  for audio in (True,False):
   config={'scene':'window','enabled':[False,False,True,True,True],'audio':audio,'duration':2,'size':720,'values':[1,1,1,1,3]}

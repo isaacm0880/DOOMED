@@ -1,20 +1,32 @@
-import {tickStarts, ROLL_SECONDS} from './timing.mjs';
+import {tickStarts, ROLL_SECONDS} from './timing.mjs?v=2026-12-17.clock-sync.2';
 const $ = id => document.getElementById(id);
 const names = ['MONTHS','DAYS','HOURS','MINUTES','SECONDS'];
 let scene='window', t=0, playing=false, job=null, targetKey=null, targetTotal=0;
 let context=null, gain=null, tickBuffer=null, audioPromise=null;
 let epoch=0, origin=0, sources=[], playVersion=0;
-const APP_VERSION='2026-12-17.clock-sync.1';
+const APP_VERSION='2026-12-17.clock-sync.2';
 let serverReady=false;
 $('export').disabled=true;
-const serverCheck=fetch('/api/version',{cache:'no-store'}).then(async response=>{
-  if(!response.ok)throw Error('Server update needed');
-  const info=await response.json();
-  if(info.version!==APP_VERSION)throw Error('Server update needed');
-  serverReady=true;$('export').disabled=false;
-}).catch(()=>{
-  $('status').textContent='The running server needs restarting. Stop it with Ctrl+C, restart start.sh, then reload this page.';
-});
+async function checkServer() {
+  $('export').disabled=true;
+  try {
+    const response=await fetch('/api/version',{cache:'no-store'});
+    if(!response.ok)throw Error(`Version check at ${location.origin}/api/version returned HTTP ${response.status}. Check that this is the updated project and the same port printed by start.sh.`);
+    const info=await response.json();
+    const features=info.capabilities;
+    if(!features?.countdownColumns||!features?.clockAudio||!features?.alternatingClock)
+      throw Error(`This page needs the alternating-clock update, but ${location.origin} reports server ${info.version||'unknown'}. Update and restart the project serving this URL, then reload.`);
+    serverReady=true;$('export').disabled=false;$('retryserver').classList.add('hidden');
+    if($('status').dataset.connectionError){$('status').textContent='';delete $('status').dataset.connectionError;}
+    return true;
+  } catch(error) {
+    serverReady=false;$('status').dataset.connectionError='true';
+    $('status').textContent=error.message==='Failed to fetch'?`Cannot contact ${location.origin}. Check the server is running, then retry.`:error.message;
+    $('retryserver').classList.remove('hidden');return false;
+  }
+}
+let serverCheck=checkServer();
+$('retryserver').onclick=()=>serverCheck=checkServer();
 
 names.forEach((name,i) => {
   $('columns').insertAdjacentHTML('beforeend',`<label class="check"><input id="e${i}" type="checkbox" checked>${name.toLowerCase()}</label>`);
@@ -86,7 +98,7 @@ async function prepareAudio() {
     context=new AudioContext();gain=context.createGain();gain.connect(context.destination);
   }
   await context.resume();
-  if(!audioPromise)audioPromise=fetch('/assets/tick.wav').then(r=>{
+  if(!audioPromise)audioPromise=fetch('/assets/clock-cycle.wav').then(r=>{
     if(!r.ok)throw Error('Could not load clock ticking');return r.arrayBuffer();
   }).then(data=>context.decodeAudioData(data)).then(buffer=>tickBuffer=buffer).catch(error=>{audioPromise=null;throw error;});
   await audioPromise;
@@ -97,9 +109,9 @@ function scheduleTicks() {
   if(!playing||!tickBuffer||!$('audio').checked)return;
   const position=currentTime(),now=context.currentTime,c=config();
   gain.gain.setValueAtTime(c.volume,now);
-  for(const tick of tickStarts(c.duration,position,c.rolling)) {
+  for(const tick of tickStarts(c.duration,position,c.rolling,total(c))) {
     const source=context.createBufferSource();source.buffer=tickBuffer;source.connect(gain);
-    source.start(now+tick.at,tick.offset,Math.min(1-tick.offset,tick.remaining));
+    source.start(now+tick.at,tick.phase+tick.offset,Math.min(1-tick.offset,tick.remaining));
     sources.push(source);
   }
 }
@@ -154,9 +166,12 @@ document.querySelectorAll('[data-scene]').forEach(button=>button.onclick=()=>{
 $('mode').onchange=()=>{
   $('manual').classList.toggle('hidden',$('mode').value==='target');
   $('targetwrap').classList.toggle('hidden',$('mode').value!=='target');
+  scheduleTicks();
 };
 $('duration').oninput=()=>{$('scrub').max=$('duration').value;if(playing)scheduleTicks();};
 $('rolling').onchange=scheduleTicks;
+names.forEach((_,i)=>$('v'+i).oninput=scheduleTicks);
+$('target').oninput=scheduleTicks;
 $('audio').onchange=scheduleTicks;
 $('volume').oninput=()=>{if(gain)gain.gain.setValueAtTime(+$('volume').value,context.currentTime);};
 async function post(path,data) {
@@ -164,8 +179,7 @@ async function post(path,data) {
   const result=await response.json();if(!response.ok)throw Error(result.error||'Request failed');return result;
 }
 $('export').onclick=async()=>{
-  await serverCheck;
-  if(!serverReady)return;
+  if(!await checkServer())return;
   try {
     if($('mode').value==='target'&&!$('target').value)throw Error('Choose a target date first.');
     pause();targetKey=null;setPosition(0);

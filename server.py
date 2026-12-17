@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 from PIL import Image,ImageDraw,ImageFont,ImageColor
 ROOT=Path(__file__).resolve().parent
-APP_VERSION="2026-12-17.clock-sync.1"
+APP_VERSION="2026-12-17.clock-sync.2"
 JOBS={}
 
 def settings(c):
@@ -81,10 +81,11 @@ def render(job,c):
   decoder=subprocess.Popen(['ffmpeg','-v','error','-stream_loop','-1','-i',str(ROOT/'assets'/(c['scene']+'.mp4')),'-vf',f'scale={w}:{w},fps={c["fps"]}','-frames:v',str(n),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
   cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{w}','-r',str(c['fps']),'-i','-']
   if c['audio']:
-   source=ROOT/'assets'/'tick.wav'
+   source=ROOT/'assets'/'clock-cycle.wav'
    # Tick impact matches the middle of the roll, or the instant digit change.
    delay=1000 if c.get('rolling',True) else 880
-   cmd+=['-stream_loop','-1','-i',str(source),'-map','0:v:0','-map','1:a:0','-af',f'volume={c["volume"]},adelay={delay}:all=1','-c:a','aac','-b:a','192k']
+   trim=f'atrim=duration={c["total"]},apad' if c['total']>0 else 'volume=0'
+   cmd+=['-stream_loop','-1','-i',str(source),'-map','0:v:0','-map','1:a:0','-af',f'{trim},volume={c["volume"]},adelay={delay}:all=1','-c:a','aac','-b:a','192k']
   else:cmd+=['-an']
   cmd+=['-t',str(n/c['fps']),'-c:v','libx264','-preset','fast','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',str(out)]
   p=subprocess.Popen(cmd,stdin=subprocess.PIPE)
@@ -113,7 +114,7 @@ class Handler(SimpleHTTPRequestHandler):
   super().end_headers()
  def do_GET(self):
   u=urlparse(self.path)
-  if u.path=='/api/version':return self.reply({'version':APP_VERSION})
+  if u.path=='/api/version':return self.reply({'version':APP_VERSION,'capabilities':{'countdownColumns':True,'clockAudio':True,'alternatingClock':True}})
   if u.path=='/':self.path='/web/index.html'
   if u.path=='/api/job':return self.reply(JOBS.get(parse_qs(u.query).get('id',[''])[0],{'state':'missing'}))
   return super().do_GET()
