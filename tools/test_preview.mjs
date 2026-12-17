@@ -10,7 +10,7 @@ globalThis.document={getElementById:element,querySelectorAll:()=>[],createElemen
 globalThis.Image=class{constructor(){this.complete=true;this.naturalWidth=1080;}};
 globalThis.FontFace=class{async load(){return this;}};
 globalThis.AudioContext=Clock;globalThis.requestAnimationFrame=callback=>frame=callback;
-globalThis.fetch=async()=>({ok:true,async json(){return {version:'2026-12-17.clock-sync.2',capabilities:{countdownColumns:true,clockAudio:true,alternatingClock:true}};},async arrayBuffer(){return new ArrayBuffer(1);}});
+globalThis.fetch=async()=>({ok:true,async json(){return {version:'2026-12-17.scene-loop.1',capabilities:{countdownColumns:true,clockAudio:true,alternatingClock:true,seamlessScenes:true}};},async arrayBuffer(){return new ArrayBuffer(1);}});
 await import('../web/app.mjs');await Promise.resolve();
 await element('play').onclick();assert.equal(created.length,19);
 assert.equal(created[0].args[0],1);assert.equal(created[1].args[0],2);
@@ -26,6 +26,10 @@ const current=created.filter(n=>!n.stopped);assert.equal(current[0].args[0],51);
 // Muting removes scheduled ticks; unmuting preserves the current phase.
 element('audio').checked=false;element('audio').onchange();assert(created.every(n=>n.stopped));
 element('audio').checked=true;element('audio').onchange();assert.ok(created.some(n=>!n.stopped));
+Clock.instance.currentTime=100;frame();
+assert.equal(element('time').textContent,'20.00s');assert.equal(element('play').textContent,'▶');
+assert(created.every(n=>n.stopped));
+await element('play').onclick();frame();assert.equal(element('time').textContent,'0.00s');
 // A zero countdown must not schedule either sound.
 for(let i=0;i<5;i++)element('v'+i).value=0;
 element('v4').oninput();assert(created.every(n=>n.stopped));
@@ -36,6 +40,6 @@ await import('../web/app.mjs?stale-server');await Promise.resolve();await Promis
 assert.equal(element('export').disabled,true);
 assert.match(element('status').textContent,/Version check/);
 await element('export').onclick();assert.equal(element('export').disabled,true);
-globalThis.fetch=async()=>({ok:true,async json(){return {version:'newer-compatible-version',capabilities:{countdownColumns:true,clockAudio:true,alternatingClock:true}};}});
+globalThis.fetch=async()=>({ok:true,async json(){return {version:'newer-compatible-version',capabilities:{countdownColumns:true,clockAudio:true,alternatingClock:true,seamlessScenes:true}};}});
 await element('retryserver').onclick();assert.equal(element('export').disabled,false);
 console.log('Preview passed: shared clock, pause/resume, seek, mute and phase recovery.');

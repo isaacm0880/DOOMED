@@ -1,10 +1,10 @@
-import {tickStarts, ROLL_SECONDS} from './timing.mjs?v=2026-12-17.clock-sync.2';
+import {tickStarts, ROLL_SECONDS} from './timing.mjs?v=2026-12-17.scene-loop.1';
 const $ = id => document.getElementById(id);
 const names = ['MONTHS','DAYS','HOURS','MINUTES','SECONDS'];
 let scene='window', t=0, playing=false, job=null, targetKey=null, targetTotal=0;
 let context=null, gain=null, tickBuffer=null, audioPromise=null;
 let epoch=0, origin=0, sources=[], playVersion=0;
-const APP_VERSION='2026-12-17.clock-sync.2';
+const APP_VERSION='2026-12-17.scene-loop.1';
 let serverReady=false;
 $('export').disabled=true;
 async function checkServer() {
@@ -14,8 +14,8 @@ async function checkServer() {
     if(!response.ok)throw Error(`Version check at ${location.origin}/api/version returned HTTP ${response.status}. Check that this is the updated project and the same port printed by start.sh.`);
     const info=await response.json();
     const features=info.capabilities;
-    if(!features?.countdownColumns||!features?.clockAudio||!features?.alternatingClock)
-      throw Error(`This page needs the alternating-clock update, but ${location.origin} reports server ${info.version||'unknown'}. Update and restart the project serving this URL, then reload.`);
+    if(!features?.countdownColumns||!features?.clockAudio||!features?.alternatingClock||!features?.seamlessScenes)
+      throw Error(`This page needs the seamless-scene update, but ${location.origin} reports server ${info.version||'unknown'}. Update and restart the project serving this URL, then reload.`);
     serverReady=true;$('export').disabled=false;$('retryserver').classList.add('hidden');
     if($('status').dataset.connectionError){$('status').textContent='';delete $('status').dataset.connectionError;}
     return true;
@@ -34,7 +34,7 @@ names.forEach((name,i) => {
   $('labels').insertAdjacentHTML('beforeend',`<label for="l${i}">${name.toLowerCase()} label</label><input id="l${i}" value="${name}" maxlength="20">`);
 });
 const video=document.createElement('video');
-video.src='/assets/window.mp4';video.loop=true;video.muted=true;video.playsInline=true;video.preload='auto';
+video.src='/assets/window-loop.mp4';video.loop=true;video.muted=true;video.playsInline=true;video.preload='auto';
 const image=new Image();image.src='/assets/window.jpg';
 const ctx=$('canvas').getContext('2d');
 const fonts=Promise.all([
@@ -146,7 +146,7 @@ async function play() {
 function loop() {
   if(playing) {
     t=currentTime();
-    if(t>=+$('duration').value)setPosition(0);
+    if(t>=+$('duration').value){pause();t=+$('duration').value;seekVideo();}
     if(video.readyState>=2&&video.duration>0) {
       const wanted=t%video.duration;
       if(Math.abs(video.currentTime-wanted)>.15)video.currentTime=wanted;
@@ -160,7 +160,7 @@ $('scrub').oninput=()=>setPosition(+$('scrub').value);
 document.querySelectorAll('[data-scene]').forEach(button=>button.onclick=()=>{
   const resume=playing;pause();scene=button.dataset.scene;
   document.querySelectorAll('[data-scene]').forEach(b=>b.classList.toggle('active',b===button));
-  video.src='/assets/'+scene+'.mp4';image.src='/assets/'+scene+'.jpg';t=0;
+  video.src='/assets/'+scene+'-loop.mp4';image.src='/assets/'+scene+'.jpg';t=0;
   if(resume)play();
 });
 $('mode').onchange=()=>{

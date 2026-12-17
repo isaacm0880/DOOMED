@@ -12,6 +12,7 @@ try:
   info=json.load(response)
   assert info['version']==server.APP_VERSION
   assert info['capabilities']['alternatingClock']
+  assert info['capabilities']['seamlessScenes']
   assert response.headers['Cache-Control']=='no-store'
  for audio in (True,False):
   config={'scene':'window','enabled':[False,False,True,True,True],'audio':audio,'duration':2,'size':720,'values':[1,1,1,1,3]}
@@ -31,7 +32,7 @@ try:
    if scale:args+=['-vf','scale=720:720']
    args+=['-frames:v','1','-f','image2pipe','-c:v','png','-']
    return Image.open(io.BytesIO(subprocess.check_output(args))).convert('RGB')
-  actual=frame(path);background=frame(server.ROOT/'assets/window.mp4',True)
+  actual=frame(path);background=frame(server.ROOT/'assets/window-loop.mp4',True)
   expected=server.overlay(background,server.settings(config),0)
   difference=ImageChops.difference(actual,expected).crop((0,410,720,590))
   assert max(ImageStat.Stat(difference).mean)<3,ImageStat.Stat(difference).mean

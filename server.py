@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from urllib.parse import urlparse,parse_qs
 from PIL import Image,ImageDraw,ImageFont,ImageColor
 ROOT=Path(__file__).resolve().parent
-APP_VERSION="2026-12-17.clock-sync.2"
+APP_VERSION="2026-12-17.scene-loop.1"
 JOBS={}
 
 def settings(c):
@@ -78,7 +78,7 @@ def render(job,c):
  try:
   out=ROOT/'exports'/f'{job}.mp4';out.parent.mkdir(exist_ok=True)
   n=int(c['duration']*c['fps']);w=c['size']
-  decoder=subprocess.Popen(['ffmpeg','-v','error','-stream_loop','-1','-i',str(ROOT/'assets'/(c['scene']+'.mp4')),'-vf',f'scale={w}:{w},fps={c["fps"]}','-frames:v',str(n),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+  decoder=subprocess.Popen(['ffmpeg','-v','error','-stream_loop','-1','-i',str(ROOT/'assets'/(c['scene']+'-loop.mp4')),'-vf',f'scale={w}:{w},fps={c["fps"]}','-frames:v',str(n),'-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
   cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{w}x{w}','-r',str(c['fps']),'-i','-']
   if c['audio']:
    source=ROOT/'assets'/'clock-cycle.wav'
@@ -114,7 +114,7 @@ class Handler(SimpleHTTPRequestHandler):
   super().end_headers()
  def do_GET(self):
   u=urlparse(self.path)
-  if u.path=='/api/version':return self.reply({'version':APP_VERSION,'capabilities':{'countdownColumns':True,'clockAudio':True,'alternatingClock':True}})
+  if u.path=='/api/version':return self.reply({'version':APP_VERSION,'capabilities':{'countdownColumns':True,'clockAudio':True,'alternatingClock':True,'seamlessScenes':True}})
   if u.path=='/':self.path='/web/index.html'
   if u.path=='/api/job':return self.reply(JOBS.get(parse_qs(u.query).get('id',[''])[0],{'state':'missing'}))
   return super().do_GET()
